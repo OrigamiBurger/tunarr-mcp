@@ -18,7 +18,7 @@ export function registerSemanticTools(server: McpServer, client: TunarrClient) {
     "create_channel_from_show",
     {
       description:
-        "Create a TV channel backed by a show and attach its episodes as the channel's lineup in a single call. Pass a show UUID (get it via list_show_seasons or search_shows) and a channel name. By default adds the first season; use `includeAllSeasons` to add every season, or `seasonId` for a specific season. Returns the created channel, resolved show info, and the new channel id.",
+        "Create a TV channel backed by a show and attach its episodes as the channel's lineup in a single call. Pass a show UUID (get it via list_show_seasons or search_shows) and a channel name. By default adds all seasons; use `seasonId` to add only one season. Returns the created channel, resolved show info, and the new channel id.",
       annotations: { readOnlyHint: false },
       inputSchema: {
         channelName: z.string().describe("The name of the channel to create"),
@@ -32,8 +32,7 @@ export function registerSemanticTools(server: McpServer, client: TunarrClient) {
           .enum(["ordered", "chronological", "random", "next"])
           .optional()
           .describe("Order in which episodes are placed in the lineup (default: ordered)"),
-        seasonId: z.string().optional().describe("Specific season UUID to add; mutually exclusive with includeAllSeasons"),
-        includeAllSeasons: z.boolean().optional().describe("Add every season of the show (overrides seasonId)"),
+        seasonId: z.string().optional().describe("Specific season UUID to add; omit to include all seasons"),
       },
     },
     async (args) => {
@@ -46,7 +45,6 @@ export function registerSemanticTools(server: McpServer, client: TunarrClient) {
           transcodeConfigId: args.transcodeConfigId,
           lineUp: args.lineUp,
           seasonId: args.seasonId as string | undefined,
-          includeAllSeasons: args.includeAllSeasons as boolean | undefined,
           groupTitle: args.groupTitle as string | undefined,
           guideFlexTitle: args.guideFlexTitle as string | undefined,
         },
@@ -74,7 +72,7 @@ export function registerSemanticTools(server: McpServer, client: TunarrClient) {
     "add_show_to_channel",
     {
       description:
-        "Attach a show's episodes to an existing channel without disturbing its current lineup. By default adds the first season; use `includeAllSeasons` to add every season, or `seasonId` for a specific season. Pass the target channel id and a show UUID (get it via list_show_seasons or search_shows). Returns the attached lineup result and resolved show info.",
+        "Attach a show's episodes to an existing channel without disturbing its current lineup. By default adds all seasons; use `seasonId` to add only one season. Pass the target channel id and a show UUID (get it via list_show_seasons or search_shows). Returns the attached lineup result and resolved show info.",
       annotations: { readOnlyHint: false },
       inputSchema: {
         channelId: z.string().describe("The channel id to attach the show to"),
@@ -83,8 +81,7 @@ export function registerSemanticTools(server: McpServer, client: TunarrClient) {
           .enum(["ordered", "chronological", "random", "next"])
           .optional()
           .describe("Order in which episodes are placed in the lineup (default: ordered)"),
-        seasonId: z.string().optional().describe("Specific season UUID to add; mutually exclusive with includeAllSeasons"),
-        includeAllSeasons: z.boolean().optional().describe("Add every season of the show (overrides seasonId)"),
+        seasonId: z.string().optional().describe("Specific season UUID to add; omit to include all seasons"),
       },
     },
     async (args) => {
@@ -94,7 +91,6 @@ export function registerSemanticTools(server: McpServer, client: TunarrClient) {
         {
           lineUp: args.lineUp,
           seasonId: args.seasonId as string | undefined,
-          includeAllSeasons: args.includeAllSeasons as boolean | undefined,
         },
       );
       return {

@@ -56,8 +56,8 @@ channels. How the entities relate:
 Typical flows:
 - Discover content: list_media_sources -> search_shows / lookup_program /
   lookup_by_external_id / batch_lookup_programs.
-- Build a channel: use create_channel_from_show (single call — resolves show, creates channel, populates lineup). Use includeAllSeasons=true to add every season, or seasonId for a specific one. Optionally set groupTitle and guideFlexTitle.
-- Extend a channel: use add_show_to_channel to append a show's episodes without disturbing existing content. Same season control options.
+- Build a channel: use create_channel_from_show (single call — resolves show, creates channel, populates lineup with all seasons; optionally pass seasonId for one season). Optionally set groupTitle and guideFlexTitle.
+- Extend a channel: use add_show_to_channel to append a show's episodes without disturbing existing content. By default adds all seasons; optionally pass seasonId for one season.
 - Maintain: list_tasks + run_task for guide refreshes and metadata updates.
 
 Safety: tools named create_/update_/scan_/run_ modify Tunarr state; tools
@@ -71,8 +71,8 @@ tools first. Responses are returned as JSON (or raw M3U/XMLTV text for
 playlist tools).
 
 Semantic tools (recommended entry points):
-- create_channel_from_show(channelName, showId, { includeAllSeasons?, seasonId?, lineUp?, groupTitle?, guideFlexTitle? }) — one-call channel creation
-- add_show_to_channel(channelId, showId, { includeAllSeasons?, seasonId?, lineUp? }) — append a show to an existing channel
+- create_channel_from_show(channelName, showId, { seasonId?, lineUp?, groupTitle?, guideFlexTitle? }) — one-call channel creation (all seasons by default)
+- add_show_to_channel(channelId, showId, { seasonId?, lineUp? }) — append a show to an existing channel (all seasons by default)
 - list_show_seasons(showId) — discover available seasons with UUIDs
 - search_shows(query, { mediaSourceId?, limit? }) — find shows by title/keyword
 - list_transcode_configs() — see available encoding configs for channel creation
@@ -296,7 +296,7 @@ function registerCoreTools(server: McpServer, client: TunarrClient): void {
     "create_channel_from_show",
     {
       description:
-        "Create a TV channel backed by a show and attach its episodes as the channel's lineup in a single call. Pass a show UUID (get it via list_show_seasons or search_shows) and a channel name. By default adds the first season; use `includeAllSeasons` to add every season, or `seasonId` for a specific season. Returns the created channel, resolved show info, and the new channel id.",
+        "Create a TV channel backed by a show and attach its episodes as the channel's lineup in a single call. Pass a show UUID (get it via list_show_seasons or search_shows) and a channel name. By default adds all seasons; use `seasonId` to add only one season. Returns the created channel, resolved show info, and the new channel id.",
       annotations: { readOnlyHint: false },
       inputSchema: {
         channelName: z.string().describe("The name of the channel to create"),
@@ -310,8 +310,7 @@ function registerCoreTools(server: McpServer, client: TunarrClient): void {
           .enum(["ordered", "chronological", "random", "next"])
           .optional()
           .describe("Order in which episodes are placed in the lineup (default: ordered)"),
-        seasonId: z.string().optional().describe("Specific season UUID to add; mutually exclusive with includeAllSeasons"),
-        includeAllSeasons: z.boolean().optional().describe("Add every season of the show (overrides seasonId)"),
+        seasonId: z.string().optional().describe("Specific season UUID to add; omit to include all seasons"),
       },
     },
     async (args: Record<string, unknown>) => {
@@ -324,7 +323,6 @@ function registerCoreTools(server: McpServer, client: TunarrClient): void {
           transcodeConfigId: args.transcodeConfigId as string | undefined,
           lineUp: (args.lineUp as "ordered" | "chronological" | "random" | "next") ?? undefined,
           seasonId: args.seasonId as string | undefined,
-          includeAllSeasons: args.includeAllSeasons as boolean | undefined,
           groupTitle: args.groupTitle as string | undefined,
           guideFlexTitle: args.guideFlexTitle as string | undefined,
         },
@@ -352,7 +350,7 @@ function registerCoreTools(server: McpServer, client: TunarrClient): void {
     "add_show_to_channel",
     {
       description:
-        "Attach a show's episodes to an existing channel without disturbing its current lineup. By default adds the first season; use `includeAllSeasons` to add every season, or `seasonId` for a specific season. Pass the target channel id and a show UUID (get it via list_show_seasons or search_shows). Returns the attached lineup result and resolved show info.",
+        "Attach a show's episodes to an existing channel without disturbing its current lineup. By default adds all seasons; use `seasonId` to add only one season. Pass the target channel id and a show UUID (get it via list_show_seasons or search_shows). Returns the attached lineup result and resolved show info.",
       annotations: { readOnlyHint: false },
       inputSchema: {
         channelId: z.string().describe("The channel id to attach the show to"),
@@ -361,8 +359,7 @@ function registerCoreTools(server: McpServer, client: TunarrClient): void {
           .enum(["ordered", "chronological", "random", "next"])
           .optional()
           .describe("Order in which episodes are placed in the lineup (default: ordered)"),
-        seasonId: z.string().optional().describe("Specific season UUID to add; mutually exclusive with includeAllSeasons"),
-        includeAllSeasons: z.boolean().optional().describe("Add every season of the show (overrides seasonId)"),
+        seasonId: z.string().optional().describe("Specific season UUID to add; omit to include all seasons"),
       },
     },
     async (args: Record<string, unknown>) => {
@@ -372,7 +369,6 @@ function registerCoreTools(server: McpServer, client: TunarrClient): void {
         {
           lineUp: (args.lineUp as "ordered" | "chronological" | "random" | "next") ?? undefined,
           seasonId: args.seasonId as string | undefined,
-          includeAllSeasons: args.includeAllSeasons as boolean | undefined,
         },
       );
       return {
