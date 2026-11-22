@@ -8,6 +8,9 @@
  *   TUNARR_API_KEY   Sent to Tunarr as `Authorization: Bearer <key>` when set.
  *   PORT             TCP port for the Streamable HTTP MCP server (default 3001).
  *   HOST             Bind address for the HTTP server (default 0.0.0.0).
+ *   TUNARR_MCP_MODE  Tool visibility mode: "all" (every tool registered at connect,
+ *                    current behaviour) or "deferred" (only core tools + search/enable
+ *                    meta-tools; other categories load on demand). Default: "deferred".
  */
 
 export interface TunarrMcpConfig {
@@ -19,10 +22,13 @@ export interface TunarrMcpConfig {
   port: number;
   /** Bind address for the HTTP server. */
   host: string;
+  /** Tool visibility mode: "all" or "deferred". */
+  mcpMode: "all" | "deferred";
 }
 
 export const DEFAULT_PORT = 3001;
 export const DEFAULT_HOST = "0.0.0.0";
+export const DEFAULT_MCP_MODE: "all" | "deferred" = "deferred";
 
 export class ConfigError extends Error {
   constructor(message: string) {
@@ -68,11 +74,14 @@ export function loadConfig(
 
   const host = (env.HOST ?? "").trim() || DEFAULT_HOST;
 
+  const mcpMode = parseMcpMode(env.TUNARR_MCP_MODE ?? "");
+
   return {
     tunarrUrl: tunarrUrl.replace(/\/+$/, ""),
     apiKey,
     port,
     host,
+    mcpMode,
   };
 }
 
@@ -88,4 +97,14 @@ function parsePort(raw: string): number {
     );
   }
   return port;
+}
+
+function parseMcpMode(raw: string): "all" | "deferred" {
+  const value = raw.trim().toLowerCase();
+  if (value === "all") return "all";
+  if (value === "" || value === "deferred") return "deferred";
+  throw new ConfigError(
+    `TUNARR_MCP_MODE must be "all" or "deferred" (got "${raw}"). ` +
+      `"deferred" registers only core tools at connect time; other categories load on demand.`,
+  );
 }

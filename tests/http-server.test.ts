@@ -21,10 +21,12 @@ const MOCK_TUNARR_HOST = "tunarr-mock:1234";
 
 // NOTE: port 0 is intentionally invalid for loadConfig (validated 1-65535), so
 // the config is a literal here rather than built via loadConfig.
+// Use mcpMode: "all" so tests that expect all 119 tools still pass.
 const config: TunarrMcpConfig = {
   tunarrUrl: "http://tunarr-mock:1234",
   port: 0,
   host: MOCK_HOST,
+  mcpMode: "all",
 };
 
 let handle: TunarrHttpServerHandle;
