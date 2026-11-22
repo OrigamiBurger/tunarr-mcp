@@ -169,16 +169,20 @@ export function registerSemanticTools(server: McpServer, client: TunarrClient) {
       },
     },
     async (args) => {
-      const results = await client.searchPrograms({
+      const raw = await client.searchPrograms({
         query: { query: args.query },
         mediaSourceId: args.mediaSourceId,
         page: 0,
         limit: args.limit ?? 10,
         expandParents: true,
       });
+      // The API returns a paginated object; extract the items array.
+      const items = Array.isArray(raw)
+        ? raw
+        : (raw as Record<string, unknown>)?.results ?? [];
       // Filter to only show-type results and extract key fields
-      const shows = (results as Record<string, unknown>[] | undefined)
-        ?.filter((r) => (r.type as string) === "show")
+      const shows = (items as Record<string, unknown>[])
+        .filter((r) => (r.type as string) === "show")
         .map((r) => ({
           id: (r.uuid as string) ?? "",
           title: (r.title as string) ?? "",

@@ -406,15 +406,20 @@ function registerCoreTools(server: McpServer, client: TunarrClient): void {
       },
     },
     async (args: Record<string, unknown>) => {
-      const results = await client.searchPrograms({
+      const raw = await client.searchPrograms({
         query: { query: args.query as string },
         mediaSourceId: args.mediaSourceId as string | undefined,
         page: 0,
         limit: (args.limit as number) ?? 10,
         expandParents: true,
       });
-      const shows = (results as Record<string, unknown>[] | undefined)
-        ?.filter((r) => (r.type as string) === "show")
+      // The API returns a paginated object; extract the items array.
+      // Handle both { results: [...] } and raw array responses.
+      const items = Array.isArray(raw)
+        ? raw
+        : (raw as Record<string, unknown>)?.results ?? [];
+      const shows = (items as Record<string, unknown>[])
+        .filter((r) => (r.type as string) === "show")
         .map((r) => ({
           id: (r.uuid as string) ?? "",
           title: (r.title as string) ?? "",
