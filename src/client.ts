@@ -807,47 +807,69 @@ export class TunarrClient {
       // Add all seasons to the lineup
       const seasons = await this.listShowSeasonsSummary(showId);
       for (const season of seasons) {
+        const episodes = await this.getProgramDescendants(season.uuid);
+        const episodeIds = (episodes as Array<{ id: string }>)
+          .map((e) => e.id)
+          .filter(Boolean);
+        if (episodeIds.length > 0) {
+          await this.addProgramToChannel(channelIdResolved, {
+            type: "manual",
+            lineup: episodeIds.map((id) => ({
+              type: "content" as const,
+              id,
+              duration: 12,
+            })),
+            append: true,
+          });
+        }
+      }
+    } else if (opts.seasonId) {
+      // Add specific season
+      const episodes = await this.getProgramDescendants(opts.seasonId);
+      const episodeIds = (episodes as Array<{ id: string }>)
+        .map((e) => e.id)
+        .filter(Boolean);
+      await this.addProgramToChannel(channelIdResolved, {
+        type: "manual",
+        lineup: episodeIds.map((id) => ({
+          type: "content" as const,
+          id,
+          duration: 12,
+        })),
+        append: false,
+      });
+    } else {
+      // Default: first season's episodes (original behavior)
+      const seasons = await this.listShowSeasonsSummary(showId);
+      if (seasons.length > 0) {
+        const firstSeasonUuid = seasons[0].uuid;
+        const episodes = await this.getProgramDescendants(firstSeasonUuid);
+        const episodeIds = (episodes as Array<{ id: string }>)
+          .map((e) => e.id)
+          .filter(Boolean);
+        await this.addProgramToChannel(channelIdResolved, {
+          type: "manual",
+          lineup: episodeIds.map((id) => ({
+            type: "content" as const,
+            id,
+            duration: 12,
+          })),
+          append: false,
+        });
+      } else {
+        // Fallback: single show ID (will likely fail on Tunarr, but preserves original behavior)
         await this.addProgramToChannel(channelIdResolved, {
           type: "manual",
           lineup: [
             {
-              type: "content",
-              id: season.uuid,
+              type: "content" as const,
+              id: resolvedShow[0].id,
               duration: 12,
-              season: { order: lineUp, direction: "asc" },
             },
           ],
-          append: true,
+          append: false,
         });
       }
-    } else if (opts.seasonId) {
-      // Add specific season
-      await this.addProgramToChannel(channelIdResolved, {
-        type: "manual",
-        lineup: [
-          {
-            type: "content",
-            id: opts.seasonId,
-            duration: 12,
-            season: { order: lineUp, direction: "asc" },
-          },
-        ],
-        append: false,
-      });
-    } else {
-      // Default: first season (original behavior)
-      await this.addProgramToChannel(channelIdResolved, {
-        type: "manual",
-        lineup: [
-          {
-            type: "content",
-            id: resolvedShow[0].id,
-            duration: 12,
-            season: { order: lineUp, direction: "asc" },
-          },
-        ],
-        append: false,
-      });
     }
 
     return {
@@ -889,46 +911,67 @@ export class TunarrClient {
     if (opts.includeAllSeasons) {
       const seasons = await this.listShowSeasonsSummary(showId);
       for (const season of seasons) {
+        const episodes = await this.getProgramDescendants(season.uuid);
+        const episodeIds = (episodes as Array<{ id: string }>)
+          .map((e) => e.id)
+          .filter(Boolean);
+        if (episodeIds.length > 0) {
+          attached = await this.addProgramToChannel(channelId, {
+            type: "manual",
+            lineup: episodeIds.map((id) => ({
+              type: "content" as const,
+              id,
+              duration: 12,
+            })),
+            append: true,
+          }) as Record<string, unknown>;
+        }
+      }
+    } else if (opts.seasonId) {
+      const episodes = await this.getProgramDescendants(opts.seasonId);
+      const episodeIds = (episodes as Array<{ id: string }>)
+        .map((e) => e.id)
+        .filter(Boolean);
+      attached = await this.addProgramToChannel(channelId, {
+        type: "manual",
+        lineup: episodeIds.map((id) => ({
+          type: "content" as const,
+          id,
+          duration: 12,
+        })),
+        append: true,
+      }) as Record<string, unknown>;
+    } else {
+      // Default: first season's episodes (original behavior)
+      const seasons = await this.listShowSeasonsSummary(showId);
+      if (seasons.length > 0) {
+        const firstSeasonUuid = seasons[0].uuid;
+        const episodes = await this.getProgramDescendants(firstSeasonUuid);
+        const episodeIds = (episodes as Array<{ id: string }>)
+          .map((e) => e.id)
+          .filter(Boolean);
+        attached = await this.addProgramToChannel(channelId, {
+          type: "manual",
+          lineup: episodeIds.map((id) => ({
+            type: "content" as const,
+            id,
+            duration: 12,
+          })),
+          append: true,
+        }) as Record<string, unknown>;
+      } else {
         attached = await this.addProgramToChannel(channelId, {
           type: "manual",
           lineup: [
             {
-              type: "content",
-              id: season.uuid,
+              type: "content" as const,
+              id: resolvedShow[0].id,
               duration: 12,
-              season: { order: lineUp, direction: "asc" },
             },
           ],
           append: true,
         }) as Record<string, unknown>;
       }
-    } else if (opts.seasonId) {
-      attached = await this.addProgramToChannel(channelId, {
-        type: "manual",
-        lineup: [
-          {
-            type: "content",
-            id: opts.seasonId,
-            duration: 12,
-            season: { order: lineUp, direction: "asc" },
-          },
-        ],
-        append: true,
-      }) as Record<string, unknown>;
-    } else {
-      // Default: first season (original behavior)
-      attached = await this.addProgramToChannel(channelId, {
-        type: "manual",
-        lineup: [
-          {
-            type: "content",
-            id: resolvedShow[0].id,
-            duration: 12,
-            season: { order: lineUp, direction: "asc" },
-          },
-        ],
-        append: true,
-      }) as Record<string, unknown>;
     }
 
     return { attached, resolvedShow: { id: resolvedShow[0].id, title: resolvedShow[0].title, type: resolvedShow[0].type } };
