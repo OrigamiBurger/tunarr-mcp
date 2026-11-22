@@ -409,7 +409,7 @@ function registerCoreTools(server: McpServer, client: TunarrClient): void {
       const raw = await client.searchPrograms({
         query: { query: args.query as string },
         mediaSourceId: args.mediaSourceId as string | undefined,
-        page: 0,
+        page: 1,  // Tunarr API bug: page 0 always returns [] even when hits exist
         limit: (args.limit as number) ?? 10,
         expandParents: true,
       });

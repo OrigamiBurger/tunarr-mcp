@@ -172,7 +172,7 @@ export function registerSemanticTools(server: McpServer, client: TunarrClient) {
       const raw = await client.searchPrograms({
         query: { query: args.query },
         mediaSourceId: args.mediaSourceId,
-        page: 0,
+        page: 1,  // Tunarr API bug: page 0 always returns [] even when hits exist
         limit: args.limit ?? 10,
         expandParents: true,
       });
