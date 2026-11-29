@@ -18,11 +18,11 @@ export function registerSemanticTools(server: McpServer, client: TunarrClient) {
     "create_channel_from_show",
     {
       description:
-        "Create a TV channel backed by a show and attach its episodes as the channel's lineup in a single call. Pass a show ID (Tunarr UUID, external id like TMDb/IMDb, or title) and a channel name. By default adds the first season; use `includeAllSeasons` to add every season, or `seasonId` for a specific season. Returns the created channel, resolved show info, and the new channel id.",
+        "Create a TV channel backed by a show and attach its episodes as the channel's lineup in a single call. Pass a show UUID (get it via list_show_seasons or search_shows) and a channel name. By default adds all seasons; use `seasonId` to add only one season. Returns the created channel, resolved show info, and the new channel id.",
       annotations: { readOnlyHint: false },
       inputSchema: {
         channelName: z.string().describe("The name of the channel to create"),
-        showId: z.string().describe("Show ID, UUID, external id (tmdb:123, tt0133093), or title — auto-resolved"),
+        showId: z.string().describe("Show UUID — get it via list_show_seasons(showId) or search_shows(query). Do not pass a title string; the API requires a UUID."),
         channelId: z.string().optional().describe("Channel UUID to create; a random id is generated when omitted"),
         channelNumber: z.number().optional().describe("Channel number in the guide (defaults to 0)"),
         groupTitle: z.string().optional().describe("Group title for organizing channels in the guide (defaults to channelName)"),
@@ -32,8 +32,7 @@ export function registerSemanticTools(server: McpServer, client: TunarrClient) {
           .enum(["ordered", "chronological", "random", "next"])
           .optional()
           .describe("Order in which episodes are placed in the lineup (default: ordered)"),
-        seasonId: z.string().optional().describe("Specific season UUID to add; mutually exclusive with includeAllSeasons"),
-        includeAllSeasons: z.boolean().optional().describe("Add every season of the show (overrides seasonId)"),
+        seasonId: z.string().optional().describe("Specific season UUID to add; omit to include all seasons"),
       },
     },
     async (args) => {
@@ -46,7 +45,6 @@ export function registerSemanticTools(server: McpServer, client: TunarrClient) {
           transcodeConfigId: args.transcodeConfigId,
           lineUp: args.lineUp,
           seasonId: args.seasonId as string | undefined,
-          includeAllSeasons: args.includeAllSeasons as boolean | undefined,
           groupTitle: args.groupTitle as string | undefined,
           guideFlexTitle: args.guideFlexTitle as string | undefined,
         },
@@ -74,17 +72,16 @@ export function registerSemanticTools(server: McpServer, client: TunarrClient) {
     "add_show_to_channel",
     {
       description:
-        "Attach a show's episodes to an existing channel without disturbing its current lineup. By default adds the first season; use `includeAllSeasons` to add every season, or `seasonId` for a specific season. Pass the target channel id and a show ID (Tunarr UUID, external id, or title). Returns the attached lineup result and resolved show info.",
+        "Attach a show's episodes to an existing channel without disturbing its current lineup. By default adds all seasons; use `seasonId` to add only one season. Pass the target channel id and a show UUID (get it via list_show_seasons or search_shows). Returns the attached lineup result and resolved show info.",
       annotations: { readOnlyHint: false },
       inputSchema: {
         channelId: z.string().describe("The channel id to attach the show to"),
-        showId: z.string().describe("Show ID, UUID, external id (tmdb:123, tt0133093), or title — auto-resolved"),
+        showId: z.string().describe("Show UUID — get it via list_show_seasons(showId) or search_shows(query). Do not pass a title string; the API requires a UUID."),
         lineUp: z
           .enum(["ordered", "chronological", "random", "next"])
           .optional()
           .describe("Order in which episodes are placed in the lineup (default: ordered)"),
-        seasonId: z.string().optional().describe("Specific season UUID to add; mutually exclusive with includeAllSeasons"),
-        includeAllSeasons: z.boolean().optional().describe("Add every season of the show (overrides seasonId)"),
+        seasonId: z.string().optional().describe("Specific season UUID to add; omit to include all seasons"),
       },
     },
     async (args) => {
@@ -94,7 +91,6 @@ export function registerSemanticTools(server: McpServer, client: TunarrClient) {
         {
           lineUp: args.lineUp,
           seasonId: args.seasonId as string | undefined,
-          includeAllSeasons: args.includeAllSeasons as boolean | undefined,
         },
       );
       return {
@@ -121,10 +117,10 @@ export function registerSemanticTools(server: McpServer, client: TunarrClient) {
     "get_episode_list",
     {
       description:
-        "List the episodes that belong to a show. When called without seasonId, returns every season and its episodes. Pass a season id to get just that season's episodes. Returns a flat array of episode objects with title, episode number, duration, and UUID.",
+        "List the episodes that belong to a show. When called without seasonId, returns every season and its episodes. Pass a show UUID (get it via search_shows) to get its episodes. Returns a flat array of episode objects with title, episode number, duration, and UUID.",
       annotations: { readOnlyHint: true },
       inputSchema: {
-        showId: z.string().describe("Show ID, UUID, external id, or title"),
+        showId: z.string().describe("Show UUID — get it via search_shows(query). Do not pass a title string; the API requires a UUID."),
         seasonId: z.string().optional().describe("Season id to limit the results to a single season"),
       },
     },
@@ -169,16 +165,20 @@ export function registerSemanticTools(server: McpServer, client: TunarrClient) {
       },
     },
     async (args) => {
-      const results = await client.searchPrograms({
+      const raw = await client.searchPrograms({
         query: { query: args.query },
         mediaSourceId: args.mediaSourceId,
-        page: 0,
+        page: 1,  // Tunarr API bug: page 0 always returns [] even when hits exist
         limit: args.limit ?? 10,
         expandParents: true,
       });
+      // The API returns a paginated object; extract the items array.
+      const items = Array.isArray(raw)
+        ? raw
+        : (raw as Record<string, unknown>)?.results ?? [];
       // Filter to only show-type results and extract key fields
-      const shows = (results as Record<string, unknown>[] | undefined)
-        ?.filter((r) => (r.type as string) === "show")
+      const shows = (items as Record<string, unknown>[])
+        .filter((r) => (r.type as string) === "show")
         .map((r) => ({
           id: (r.uuid as string) ?? "",
           title: (r.title as string) ?? "",
